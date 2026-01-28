@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lojistik Şoför Paneli</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #121212; color: white; text-align: center; padding: 20px; }
+        .card { background: #1e1e1e; padding: 25px; border-radius: 15px; border: 1px solid #ffa500; max-width: 450px; margin: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        h2 { color: #ffa500; margin-bottom: 20px; }
+        select, input { width: 100%; padding: 12px; margin: 10px 0; border-radius: 8px; border: 1px solid #333; background: #252525; color: white; box-sizing: border-box; font-size: 16px; }
+        .btn { width: 100%; padding: 18px; margin: 20px 0; border-radius: 10px; border: none; font-weight: bold; cursor: pointer; font-size: 18px; background: #27ae60; color: white; transition: 0.3s; }
+        .btn:active { transform: scale(0.98); }
+        #status { color: #ffa500; font-weight: bold; margin-top: 15px; min-height: 20px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>🚚 Şoför Takip Sistemi</h2>
+        
+        <label>Araç Seçin:</label>
+        <select id="plakaSelect"><option>Yükleniyor...</option></select>
+        
+        <label>Şoför Seçin:</label>
+        <select id="soforSelect"><option>Yükleniyor...</option></select>
+        
+        <label>Gideceği Yer:</label>
+        <input type="text" id="hedef" placeholder="Örn: Ankara Lojistik Merkezi">
+        
+        <label>Sefer Tutarı (TL):</label>
+        <input type="number" id="tutar" placeholder="0.00">
+        
+        <button id="mainBtn" class="btn" onclick="seferiBaslat()">SEFERİ BAŞLAT</button>
+        <p id="status">Durum: Beklemede</p>
+    </div>
+
+    <script>
+        const FIREBASE_URL = "https://lojistiksistem-1b86a-default-rtdb.europe-west1.firebasedatabase.app/";
+        let watchID = null;
+
+        // Sayfa açıldığında verileri Firebase'den çek
+        window.onload = async function() {
+            try {
+                // Araçları Çek
+                const rArac = await fetch(`${FIREBASE_URL}Ayarlar/Araclar.json`);
+                const dArac = await rArac.json();
+                const pSelect = document.getElementById('plakaSelect');
+                pSelect.innerHTML = "";
+                if(dArac) {
+                    Object.values(dArac).forEach(a => {
+                        let opt = document.createElement('option');
+                        opt.value = a.plaka; opt.innerText = a.plaka;
+                        pSelect.appendChild(opt);
+                    });
+                }
+
+                // Şoförleri Çek
+                const rSofor = await fetch(`${FIREBASE_URL}Ayarlar/Soforler.json`);
+                const dSofor = await rSofor.json();
+                const sSelect = document.getElementById('soforSelect');
+                sSelect.innerHTML = "";
+                if(dSofor) {
+                    Object.values(dSofor).forEach(s => {
+                        let opt = document.createElement('option');
+                        opt.value = s.ad; opt.innerText = s.ad;
+                        sSelect.appendChild(opt);
+                    });
+                }
+            } catch (e) {
+                document.getElementById('status').innerText = "Veri çekme hatası!";
+            }
+        };
+
+        function seferiBaslat() {
+            if (navigator.geolocation) {
+                document.getElementById('mainBtn').disabled = true;
+                document.getElementById('status').innerText = "📍 Takip Başlatıldı...";
+                
+                watchID = navigator.geolocation.watchPosition(konumGonder, handleError, {
+                    enableHighAccuracy: true,
+                    maximumAge: 5000
+                });
+            } else { alert("GPS desteklenmiyor!"); }
+        }
+
+        function konumGonder(position) {
+            const plaka = document.getElementById('plakaSelect').value;
+            const data = {
+                sofor: document.getElementById('soforSelect').value,
+                plaka: plaka,
+                varis_yeri: document.getElementById('hedef').value,
+                tutar: document.getElementById('tutar').value,
+                baslangic: new Date().toLocaleTimeString('tr-TR'),
+                gps: { enlem: position.coords.latitude, boylam: position.coords.longitude }
+            };
+            fetch(`${FIREBASE_URL}AktifSeferler/${plaka}.json`, { method: 'PUT', body: JSON.stringify(data) });
+        }
+
+        function handleError(err) { console.error(err); }
+    </script>
+</body>
+</html>
